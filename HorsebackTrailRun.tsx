@@ -9,6 +9,7 @@ import {
   MenuOverlay,
   prepareCanvas,
 } from './utils/helper';
+import {findSpanishSpeechVoice} from './utils/speech';
 import {
   SpriteActionConfig,
   SpriteAnimationState,
@@ -233,15 +234,13 @@ export const HorsebackTrailRun: React.FC<HorsebackTrailRunProps> = ({
       utterance.rate = 1.12; // Slightly energetic rate for a lively trail warning
       utterance.volume = 1.0;
 
-      const voices = window.speechSynthesis.getVoices();
-      const esVoices = voices.filter(
-        (v) => v.lang.startsWith('es') || v.lang.includes('es'),
+      const voice = findSpanishSpeechVoice(
+        window.speechSynthesis.getVoices(),
+        true,
       );
-      if (esVoices.length > 0) {
-        utterance.voice = esVoices[0];
-        if (esVoices[0].lang) {
-          utterance.lang = esVoices[0].lang;
-        }
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang || utterance.lang;
       }
 
       window.speechSynthesis.speak(utterance);

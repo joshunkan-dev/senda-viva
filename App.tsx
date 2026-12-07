@@ -43,6 +43,7 @@ import {
   usePlaygroundResume,
   useRpc,
 } from './utils/usePlayground';
+import {findSpanishSpeechVoice} from './utils/speech';
 import {
   REGIONS,
   RegionId,
@@ -521,13 +522,13 @@ export default function App() {
             utterance.rate = 0.98;
           }
 
-          const voices = window.speechSynthesis.getVoices();
-          const esVoices = voices.filter(
-            (v) => v.lang.startsWith('es') || v.lang.includes('es'),
+          const voice = findSpanishSpeechVoice(
+            window.speechSynthesis.getVoices(),
+            targetChar === 'antigua',
           );
-
-          if (esVoices.length > 0) {
-            utterance.voice = esVoices[0];
+          if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang || utterance.lang;
           }
 
           window.speechSynthesis.speak(utterance);
