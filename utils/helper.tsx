@@ -2013,6 +2013,7 @@ export function useAssets(manifest: Record<string, string>) {
     {},
   );
   const [isReady, setIsReady] = useState(false);
+  const assetLoadTimeoutMs = 15000;
 
   // Stringify the manifest to prevent infinite re-renders if an inline object is passed
   const manifestStr = JSON.stringify(manifest);
@@ -2020,25 +2021,51 @@ export function useAssets(manifest: Record<string, string>) {
   useEffect(() => {
     const currentManifest = JSON.parse(manifestStr) as Record<string, string>;
     const urls = Object.entries(currentManifest);
+    setIsReady(false);
     if (urls.length === 0) {
+      setAssets({});
       setIsReady(true);
       return;
     }
 
-    let loadedCount = 0;
+    let cancelled = false;
+    const pending = new Set(urls.map(([id]) => id));
+    const images: HTMLImageElement[] = [];
     const loadedAssets: Record<string, HTMLImageElement | null> = {};
+
+    const finish = () => {
+      if (cancelled) return;
+      setAssets(loadedAssets);
+      setIsReady(true);
+    };
+
+    const settle = (id: string, image: HTMLImageElement | null) => {
+      if (!pending.delete(id)) return;
+      loadedAssets[id] = image;
+      if (pending.size === 0) {
+        window.clearTimeout(timeoutId);
+        finish();
+      }
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      pending.forEach((id) => {
+        console.warn(
+          `[AssetPreloader] Timed out loading asset: ${id} at ${currentManifest[id]}`,
+        );
+        loadedAssets[id] = null;
+      });
+      pending.clear();
+      finish();
+    }, assetLoadTimeoutMs);
 
     urls.forEach(([id, url]) => {
       const img = new Image();
+      images.push(img);
       let retriedWithoutCors = false;
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        loadedAssets[id] = img; // Keyed by manifest ID for easy lookup
-        loadedCount++;
-        if (loadedCount === urls.length) {
-          setAssets(loadedAssets);
-          setIsReady(true);
-        }
+        settle(id, img);
       };
       img.onerror = () => {
         if (!retriedWithoutCors) {
@@ -2048,15 +2075,19 @@ export function useAssets(manifest: Record<string, string>) {
           return;
         }
         console.warn(`[AssetPreloader] Failed to load asset: ${id} at ${url}`);
-        loadedAssets[id] = null;
-        loadedCount++;
-        if (loadedCount === urls.length) {
-          setAssets(loadedAssets);
-          setIsReady(true);
-        }
+        settle(id, null);
       };
       img.src = url;
     });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      images.forEach((img) => {
+        img.onload = null;
+        img.onerror = null;
+      });
+    };
   }, [manifestStr]);
 
   return {assets, isReady};
