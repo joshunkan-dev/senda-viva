@@ -343,6 +343,7 @@ export const REGIONS: Record<RegionId, RegionData> = {
           {term: 'Cerro de la Cruz', definition: 'Famous historic hillside overlook above Antigua'},
           {term: 'Volcán de Agua', definition: 'Iconic 3,760m volcano towering over the Antigua valley'},
           {term: 'A caballo', definition: 'On horseback'},
+          {term: 'cuéntame', definition: 'Tell me'},
         ],
         options: [
           {
@@ -406,9 +407,10 @@ export const REGIONS: Record<RegionId, RegionData> = {
         },
         vocabNotes: [
           {term: 'Telar de cintura', definition: 'Ancestral backstrap loom used for 2000+ years'},
-          {term: 'Maíz', definition: 'Sacred corn / source of human life in Mayan tradition'},
+          {term: 'sagrado', definition: 'Sacred / holy'},
           {term: 'Popol Vuh', definition: 'Sacred K’iche’ Mayan epic creation book'},
           {term: 'Cuatro rumbos', definition: 'The four cardinal directions of the universe'},
+          {term: 'sabiduría', definition: 'Wisdom'},
         ],
         options: [
           {
@@ -574,12 +576,12 @@ export const REGIONS: Record<RegionId, RegionData> = {
             "Hello, friend! We're about to play traditional Bolivian music here in the plaza with my friend on the cajón. Want to play guitar with me and help structure the melody in front of the crowd?",
         },
         vocabNotes: [
-          {term: 'ritmo', definition: 'Rhythm / musical beat'},
+          {term: 'sabiduría', definition: 'Wisdom'},
           {term: 'melodía', definition: 'Melody / tune'},
           {term: 'cajón', definition: 'Wooden box drum struck with the palms'},
           {term: 'guitarra', definition: 'Acoustic guitar'},
-          {term: 'escucha', definition: 'Listen ("¡Escucha!" = Listen!)'},
-          {term: 'toca', definition: 'Play an instrument ("¡Toca!" = Play!)'},
+          {term: 'cuéntame', definition: 'Tell me'},
+          {term: 'cualquier', definition: 'Any / whichever'},
         ],
         options: [
           {
