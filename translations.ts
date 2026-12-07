@@ -91,11 +91,6 @@ export interface UiTranslations {
   speechAccuracyRetry: (accuracy: number, required: number) => string;
   bonusPointsEarned: (pts: number) => string;
   continueAfterVoice: string;
-  typeSimulatorBtn: string;
-  simulatorTitle: string;
-  simulatorDesc: string;
-  simulatorInputPlaceholder: string;
-  testPronunciationBtn: string;
   noSpeechDetected: string;
   // Assist & Horseback Trail Run Minigame
   assistToggle: (on: boolean) => string;
@@ -264,7 +259,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     victoryTitle: 'PASSPORT COMPLETE!',
     victoryDesc: (score: number, pronunciationPoints: number, target: number) => `Congratulations! You earned all three regional stamps and ${pronunciationPoints}/${target} pronunciation points, with ${score} total points.`,
     playAgainButton: 'PLAY AGAIN',
-    speechNotSupportedNotice: 'Speech recognition is not supported in this browser. Use the Type/Practice Simulator below!',
+    speechNotSupportedNotice: 'Speech recognition is unavailable in this browser. Choose a response from the list instead.',
     arrivalToast: (name: string, country: string) => `You have arrived in ${name}, ${country}!`,
     stampEarnedToast: (title: string) => `Splendid! You earned the ${title}. Open the Travel Atlas to continue your journey!`,
     voiceTimbreLabel: 'Voice Timbre',
@@ -283,12 +278,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       `${accuracy}% accuracy. Try the sentence again to reach at least ${required}%.`,
     bonusPointsEarned: (pts: number) => `+${pts} pts Speaking Bonus!`,
     continueAfterVoice: 'Continue Dialogue',
-    typeSimulatorBtn: '⌨️ Practice Simulator',
-    simulatorTitle: 'Pronunciation & Speech Practice Simulator',
-    simulatorDesc: 'If your mic is blocked or you want to practice spelling/pronunciation, type or copy the Spanish phrase below to test accuracy and score speaking bonus points!',
-    simulatorInputPlaceholder: 'Type the Spanish response you want to practice...',
-    testPronunciationBtn: 'Score & Submit Accuracy',
-    noSpeechDetected: 'No speech recognized yet. Please speak clearly or try the Practice Simulator.',
+    noSpeechDetected: 'No speech recognized yet. Please speak clearly or choose a response from the list.',
     assistToggle: (on: boolean) => `Assist: ${on ? 'On' : 'Off'}`,
     trailTitle: 'CERRO DE LA CRUZ TRAIL',
     trailDestination: 'Cerro de la Cruz',
@@ -457,7 +447,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     victoryTitle: '¡PASAPORTE COMPLETO!',
     victoryDesc: (score: number, pronunciationPoints: number, target: number) => `¡Felicitaciones! Obtuviste los tres sellos regionales y ${pronunciationPoints}/${target} puntos de pronunciación, con ${score} puntos en total.`,
     playAgainButton: 'JUGAR DE NUEVO',
-    speechNotSupportedNotice: 'El reconocimiento de voz no está habilitado en este navegador. ¡Usa el simulador interactivo abajo!',
+    speechNotSupportedNotice: 'El reconocimiento de voz no está disponible en este navegador. Elige una respuesta de la lista.',
     arrivalToast: (name: string, country: string) => `¡Has llegado a ${name}, ${country}!`,
     stampEarnedToast: (title: string) => `¡Excelente! Obtuviste el ${title}. ¡Abre el Atlas para viajar al siguiente destino!`,
     voiceTimbreLabel: 'Timbre de Voz',
@@ -476,12 +466,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       `${accuracy}% de precisión. Repite la frase hasta alcanzar al menos ${required}%.`,
     bonusPointsEarned: (pts: number) => `+${pts} pts Bono de Pronunciación!`,
     continueAfterVoice: 'Continuar Diálogo',
-    typeSimulatorBtn: '⌨️ Simulador de Práctica',
-    simulatorTitle: 'Simulador de Práctica de Pronunciación',
-    simulatorDesc: 'Si tu micrófono está bloqueado o deseas practicar la escritura y pronunciación en español, escribe o pega la frase abajo para evaluar precisión y ganar bono.',
-    simulatorInputPlaceholder: 'Escribe aquí la respuesta en español...',
-    testPronunciationBtn: 'Evaluar Precisión & Enviar',
-    noSpeechDetected: 'No se detectó voz aún. Habla claro o prueba el Simulador.',
+    noSpeechDetected: 'No se detectó voz. Habla con claridad o elige una respuesta de la lista.',
     assistToggle: (on: boolean) => `Assist: ${on ? 'On' : 'Off'}`,
     trailTitle: 'SENDERO CERRO DE LA CRUZ',
     trailDestination: 'Cerro de la Cruz',

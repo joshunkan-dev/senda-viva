@@ -43,7 +43,7 @@ import {
   usePlaygroundResume,
   useRpc,
 } from './utils/usePlayground';
-import {findSpanishSpeechVoice} from './utils/speech';
+import {findSpanishSpeechVoice, getSpeechWordRange} from './utils/speech';
 import {
   hasAllRegionalStamps,
   MINIMUM_SPEECH_ACCURACY,
@@ -397,8 +397,12 @@ export default function App() {
     insight: string;
     isCorrect: boolean;
   } | null>(null);
+  const [activeSpeechText, setActiveSpeechText] = useState<string | null>(null);
+  const [activeWordRange, setActiveWordRange] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const [showChoiceTranslations, setShowChoiceTranslations] = useState(false);
-  const [showVocabNotes, setShowVocabNotes] = useState(true);
   const [isGuideVoiceMuted, setIsGuideVoiceMuted] = useState(false);
 
   // Speech Recognition States
@@ -410,14 +414,14 @@ export default function App() {
   const [speechRetryAccuracy, setSpeechRetryAccuracy] = useState<number | null>(
     null,
   );
-  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
-  const [simulatorInputText, setSimulatorInputText] = useState('');
   const recognitionRef = useRef<any>(null);
   const latestTranscriptRef = useRef('');
   const dialogueTransitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
   const isResponsePendingRef = useRef(false);
+  const dialogueFlowRef = useRef(0);
+  const speechSequenceRef = useRef(0);
 
   // Interactive Toast Message
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -459,9 +463,8 @@ export default function App() {
       pronunciationPointsRef.current = total;
       setPronunciationPoints(total);
       setGameState((prev) => ({...prev, score: prev.score + earned}));
-      tryCompletePassport(unlockedStampsRef.current, total);
     },
-    [tryCompletePassport],
+    [],
   );
 
   const awardRegionalStamp = useCallback(
@@ -588,52 +591,105 @@ export default function App() {
   // Web Speech Synthesis with Region-Specific Voice Timbre & Audio Chirps
   const speakSpanishPhrase = useCallback(
     (text: string, characterId?: RegionId, forcePlayback = false) => {
-      if (isGuideVoiceMuted && !forcePlayback) return;
       const targetChar = characterId || currentRegionRef.current;
+      const speechId = ++speechSequenceRef.current;
+
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setActiveSpeechText(null);
+        setActiveWordRange(null);
+        return Promise.resolve();
+      }
+
+      window.speechSynthesis.cancel();
+      setActiveSpeechText(null);
+      setActiveWordRange(null);
+
+      if (isGuideVoiceMuted && !forcePlayback) return Promise.resolve();
+
       gameAudio.playCharacterDialogueChirp(targetChar);
 
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = 'es-ES';
+      try {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'es-ES';
 
-          if (targetChar === 'malabo') {
-            utterance.pitch = 0.85;
-            utterance.rate = 0.90;
-          } else if (targetChar === 'antigua') {
-            utterance.pitch = 1.20;
-            utterance.rate = 1.00;
-          } else {
-            utterance.pitch = 0.95;
-            utterance.rate = 0.98;
-          }
-
-          const voice = findSpanishSpeechVoice(
-            window.speechSynthesis.getVoices(),
-            targetChar === 'antigua',
-          );
-          if (voice) {
-            utterance.voice = voice;
-            utterance.lang = voice.lang || utterance.lang;
-          }
-
-          window.speechSynthesis.speak(utterance);
-        } catch (err) {
-          console.warn('Speech synthesis error:', err);
+        if (targetChar === 'malabo') {
+          utterance.pitch = 0.85;
+          utterance.rate = 0.90;
+        } else if (targetChar === 'antigua') {
+          utterance.pitch = 1.20;
+          utterance.rate = 1.00;
+        } else {
+          utterance.pitch = 0.95;
+          utterance.rate = 0.98;
         }
+
+        const voice = findSpanishSpeechVoice(
+          window.speechSynthesis.getVoices(),
+          targetChar === 'antigua',
+        );
+        if (voice) {
+          utterance.voice = voice;
+          utterance.lang = voice.lang || utterance.lang;
+        }
+
+        setActiveSpeechText(text);
+        return new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (speechId === speechSequenceRef.current) {
+              setActiveSpeechText(null);
+              setActiveWordRange(null);
+            }
+            resolve();
+          };
+
+          utterance.onboundary = (event) => {
+            if (speechId !== speechSequenceRef.current) return;
+            const wordRange = getSpeechWordRange(text, event.charIndex);
+            if (wordRange) setActiveWordRange(wordRange);
+          };
+          utterance.onend = finish;
+          utterance.onerror = (event) => {
+            if (event.error !== 'canceled' && event.error !== 'interrupted') {
+              console.warn('Speech synthesis playback error:', event.error);
+            }
+            finish();
+          };
+
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch (error) {
+            console.warn('Speech synthesis start error:', error);
+            finish();
+          }
+        });
+      } catch (error) {
+        console.warn('Speech synthesis error:', error);
+        setActiveSpeechText(null);
+        setActiveWordRange(null);
+        return Promise.resolve();
       }
     },
     [isGuideVoiceMuted],
   );
 
   const closeDialogue = useCallback(() => {
+    dialogueFlowRef.current += 1;
     if (dialogueTransitionTimeoutRef.current !== null) {
       clearTimeout(dialogueTransitionTimeoutRef.current);
       dialogueTransitionTimeoutRef.current = null;
     }
+    if (activeDialogueStep) {
+      tryCompletePassport(
+        unlockedStampsRef.current,
+        pronunciationPointsRef.current,
+      );
+    }
     isResponsePendingRef.current = false;
     latestTranscriptRef.current = '';
+    speechSequenceRef.current += 1;
     if (recognitionRef.current && isListening) {
       try {
         recognitionRef.current.abort();
@@ -646,12 +702,31 @@ export default function App() {
     }
     setIsListening(false);
     setTranscribedText('');
-    setIsSimulatorOpen(false);
+    setActiveSpeechText(null);
+    setActiveWordRange(null);
     setSpeechAccuracyFeedback(null);
     setSpeechRetryAccuracy(null);
     setDialogueFeedback(null);
     setActiveDialogueStep(null);
-  }, [isListening]);
+  }, [activeDialogueStep, isListening, tryCompletePassport]);
+
+  const runAfterGuideSpeech = useCallback(
+    (
+      speech: Promise<void>,
+      delayMs: number,
+      action: () => void,
+      flowId: number,
+    ) => {
+      void speech.then(() => {
+        if (flowId !== dialogueFlowRef.current) return;
+        dialogueTransitionTimeoutRef.current = setTimeout(() => {
+          dialogueTransitionTimeoutRef.current = null;
+          if (flowId === dialogueFlowRef.current) action();
+        }, delayMs);
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (gameState.status === 'GAME_OVER' || gameState.status === 'VICTORY') {
@@ -662,14 +737,21 @@ export default function App() {
   useEffect(() => {
     const minigameActive =
       isTrailMinigameActive || isSwampMinigameActive || isJamMinigameActive;
-    if (
-      (!activeDialogueStep && !minigameActive) ||
-      gameState.status !== 'PLAYING'
-    ) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+    if (gameState.status === 'PAUSED') {
+      window.speechSynthesis.pause();
+      return;
     }
+    if (gameState.status === 'PLAYING') {
+      window.speechSynthesis.resume();
+      if (activeDialogueStep || minigameActive) return;
+    }
+
+    speechSequenceRef.current += 1;
+    window.speechSynthesis.cancel();
+    setActiveSpeechText(null);
+    setActiveWordRange(null);
   }, [
     activeDialogueStep,
     gameState.status,
@@ -859,6 +941,7 @@ export default function App() {
   const openMentorDialogue = useCallback(() => {
     const rData = REGIONS[currentRegionRef.current];
     const initialStep = rData.dialogueSteps[0];
+    dialogueFlowRef.current += 1;
     isResponsePendingRef.current = false;
     setActiveDialogueStep(initialStep);
     setDialogueFeedback(null);
@@ -873,6 +956,7 @@ export default function App() {
     (opt: DialogueOption, fromVoice = false, customBonus?: number) => {
       if (!activeDialogueStep || isResponsePendingRef.current) return;
       isResponsePendingRef.current = true;
+      const flowId = ++dialogueFlowRef.current;
       setSpeechRetryAccuracy(null);
 
       const rData = REGIONS[currentRegionRef.current];
@@ -896,57 +980,84 @@ export default function App() {
           isCorrect: true,
         });
 
-        speakSpanishPhrase(opt.npcReaction.spanish, rData.id);
+        const reactionSpeech = speakSpanishPhrase(
+          opt.npcReaction.spanish,
+          rData.id,
+        );
+        const startMinigameAfterSpeech = (
+          setMinigameActive: (active: boolean) => void,
+        ) => {
+          runAfterGuideSpeech(
+            reactionSpeech,
+            600,
+            () => {
+              if (
+                tryCompletePassport(
+                  unlockedStampsRef.current,
+                  pronunciationPointsRef.current,
+                )
+              ) {
+                closeDialogue();
+                return;
+              }
+              closeDialogue();
+              setMinigameActive(true);
+            },
+            flowId,
+          );
+        };
 
         if (opt.triggersMinigame === 'guatemala_trail') {
-          dialogueTransitionTimeoutRef.current = setTimeout(() => {
-            dialogueTransitionTimeoutRef.current = null;
-            closeDialogue();
-            setIsTrailMinigameActive(true);
-          }, 2100);
+          startMinigameAfterSpeech(setIsTrailMinigameActive);
           return;
         }
 
         if (opt.triggersMinigame === 'malabo_swamp') {
-          dialogueTransitionTimeoutRef.current = setTimeout(() => {
-            dialogueTransitionTimeoutRef.current = null;
-            closeDialogue();
-            setIsSwampMinigameActive(true);
-          }, 2100);
+          startMinigameAfterSpeech(setIsSwampMinigameActive);
           return;
         }
 
         if (opt.triggersMinigame === 'lapaz_jam') {
-          dialogueTransitionTimeoutRef.current = setTimeout(() => {
-            dialogueTransitionTimeoutRef.current = null;
-            closeDialogue();
-            setIsJamMinigameActive(true);
-          }, 2100);
+          startMinigameAfterSpeech(setIsJamMinigameActive);
           return;
         }
 
-        dialogueTransitionTimeoutRef.current = setTimeout(() => {
-          dialogueTransitionTimeoutRef.current = null;
-          const nextStep = rData.dialogueSteps.find(
-            (s) => s.stepId === activeDialogueStep.stepId + 1,
-          );
+        runAfterGuideSpeech(
+          reactionSpeech,
+          650,
+          () => {
+            if (
+              tryCompletePassport(
+                unlockedStampsRef.current,
+                pronunciationPointsRef.current,
+              )
+            ) {
+              closeDialogue();
+              return;
+            }
 
-          if (nextStep) {
-            isResponsePendingRef.current = false;
-            setActiveDialogueStep(nextStep);
-            setDialogueFeedback(null);
-            setSpeechAccuracyFeedback(null);
-            setSpeechRetryAccuracy(null);
-            speakSpanishPhrase(nextStep.npcText.spanish, rData.id);
-          } else {
+            const nextStep = rData.dialogueSteps.find(
+              (step) => step.stepId === activeDialogueStep.stepId + 1,
+            );
+            if (nextStep) {
+              isResponsePendingRef.current = false;
+              setActiveDialogueStep(nextStep);
+              setDialogueFeedback(null);
+              setSpeechAccuracyFeedback(null);
+              setSpeechRetryAccuracy(null);
+              void speakSpanishPhrase(nextStep.npcText.spanish, rData.id);
+              return;
+            }
+
             const updatedStamps = awardRegionalStamp(rData.id, true);
             tryCompletePassport(
               updatedStamps,
               pronunciationPointsRef.current,
             );
             closeDialogue();
-          }
-        }, 3200);
+          },
+          flowId,
+        );
       } else {
         // Disrespectful / Misunderstanding
         gameAudio.playErrorBuzz();
@@ -960,17 +1071,30 @@ export default function App() {
           isCorrect: false,
         });
 
-        speakSpanishPhrase(opt.npcReaction.spanish, rData.id);
-        dialogueTransitionTimeoutRef.current = setTimeout(() => {
-          dialogueTransitionTimeoutRef.current = null;
-          closeDialogue();
-        }, 2400);
-
-        if (nextHearts <= 0) {
-          setTimeout(() => {
-            setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
-          }, 2400);
-        }
+        const reactionSpeech = speakSpanishPhrase(
+          opt.npcReaction.spanish,
+          rData.id,
+        );
+        runAfterGuideSpeech(
+          reactionSpeech,
+          650,
+          () => {
+            if (
+              tryCompletePassport(
+                unlockedStampsRef.current,
+                pronunciationPointsRef.current,
+              )
+            ) {
+              closeDialogue();
+              return;
+            }
+            closeDialogue();
+            if (nextHearts <= 0) {
+              setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
+            }
+          },
+          flowId,
+        );
       }
     },
     [
@@ -978,6 +1102,7 @@ export default function App() {
       awardPronunciationPoints,
       awardRegionalStamp,
       closeDialogue,
+      runAfterGuideSpeech,
       showToast,
       spawnCelebrationParticles,
       speakSpanishPhrase,
@@ -1076,7 +1201,7 @@ export default function App() {
   // Toggle Microphone
   const toggleSpeechRecognition = useCallback(() => {
     if (!speechSupported || !recognitionRef.current) {
-      setIsSimulatorOpen(true);
+      showToast(t.speechNotSupportedNotice, 5000);
       return;
     }
 
@@ -1098,18 +1223,10 @@ export default function App() {
         gameAudio.playCrispClick();
       } catch (err) {
         console.warn('Speech start error:', err);
-        setIsSimulatorOpen(true);
+        showToast(t.speechNotSupportedNotice, 5000);
       }
     }
-  }, [isListening, speechSupported, processFinalTranscript]);
-
-  // Submit Simulator Text
-  const handleSimulatorSubmit = useCallback(() => {
-    if (!simulatorInputText.trim()) return;
-    setIsSimulatorOpen(false);
-    processFinalTranscript(simulatorInputText);
-    setSimulatorInputText('');
-  }, [processFinalTranscript, simulatorInputText]);
+  }, [isListening, processFinalTranscript, showToast, speechSupported, t]);
 
   // Keyboard shortcut listener for (1, 2, 3, E, M, J)
   useEffect(() => {
@@ -1163,7 +1280,6 @@ export default function App() {
       isHowToPlayOpen ||
       isPassportOpen ||
       isAtlasOpen ||
-      isSimulatorOpen ||
       isTrailMinigameActiveRef.current ||
       isSwampMinigameActiveRef.current ||
       isJamMinigameActiveRef.current ||
@@ -1438,6 +1554,21 @@ export default function App() {
   const countryName = uiLang === 'en' ? currentRegion.countryEn : currentRegion.country;
   const mentorTitle =
     uiLang === 'en' ? currentRegion.mentorTitleEn : currentRegion.mentorTitle;
+  const renderSpeechText = (text: string) => {
+    const range = activeSpeechText === text ? activeWordRange : null;
+    if (!range) return text;
+    return (
+      <>
+        {text.slice(0, range.start)}
+        <span
+          className="underline decoration-amber-300 decoration-2 underline-offset-4 bg-amber-300/10"
+          data-speaking-word="true">
+          {text.slice(range.start, range.end)}
+        </span>
+        {text.slice(range.end)}
+      </>
+    );
+  };
 
   return (
     <div className="fixed inset-0 overflow-hidden touch-none flex flex-col items-center justify-between bg-stone-950 text-white font-sans select-none">
@@ -1603,8 +1734,16 @@ export default function App() {
         {/* DIALOGUE CUTSCENE WINDOW WITH ENGLISH TRANSLATIONS & WORD BANK */}
         {activeDialogueStep && (
           <div className="absolute bottom-2 left-2 right-2 md:left-6 md:right-6 z-30 bg-stone-900/95 border-2 border-amber-600/90 rounded-2xl p-3 md:p-4 shadow-2xl backdrop-blur-md flex flex-col gap-2.5 max-w-4xl mx-auto max-h-[82vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={closeDialogue}
+              className="absolute top-2 right-2 z-10 h-9 w-9 flex items-center justify-center rounded-full bg-red-700 hover:bg-red-600 border-2 border-red-300 text-white shadow-lg transition active:scale-95"
+              aria-label={t.closeDialogue}
+              title={t.closeDialogue}>
+              <X size={19} strokeWidth={3} />
+            </button>
             {/* NPC Header Line with Prominent National Flag & Voice Timbre Badge */}
-            <div className="flex flex-wrap items-center justify-between border-b border-amber-800/40 pb-2 gap-2">
+            <div className="flex flex-wrap items-center justify-between border-b border-amber-800/40 pb-2 pr-11 gap-2">
               <div className="flex items-center gap-2.5">
                 {/* Character Retro Portrait Frame */}
                 <CharacterPortraitBox
@@ -1654,13 +1793,6 @@ export default function App() {
                   <span>{t.hearPronunciation}</span>
                 </button>
                 <button
-                  onClick={() => setShowVocabNotes((prev) => !prev)}
-                  className="px-2 py-1 bg-stone-800 hover:bg-stone-700 border border-amber-500/40 rounded-lg text-amber-300 text-xs flex items-center gap-1 transition"
-                  title="Toggle Word Bank">
-                  <span>📚</span>
-                  <span className="hidden sm:inline">{t.vocabBankTitle}</span>
-                </button>
-                <button
                   onClick={() => setShowChoiceTranslations((prev) => !prev)}
                   className="px-2 py-1 bg-stone-800 hover:bg-stone-700 border border-stone-600 rounded-lg text-stone-300 text-xs flex items-center gap-1.5 transition"
                   title={showChoiceTranslations ? t.hideChoiceTranslations : t.showChoiceTranslations}>
@@ -1681,7 +1813,10 @@ export default function App() {
                       typeof window !== 'undefined' &&
                       'speechSynthesis' in window
                     ) {
+                      speechSequenceRef.current += 1;
                       window.speechSynthesis.cancel();
+                      setActiveSpeechText(null);
+                      setActiveWordRange(null);
                     }
                   }}
                   className="px-2 py-1 bg-stone-800 hover:bg-stone-700 border border-stone-600 rounded-lg text-stone-300 text-xs flex items-center gap-1 transition"
@@ -1692,21 +1827,13 @@ export default function App() {
                     {isGuideVoiceMuted ? t.unmuteGuideVoice : t.muteGuideVoice}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={closeDialogue}
-                  className="p-1.5 bg-stone-800 hover:bg-red-900/70 border border-stone-600 rounded-lg text-stone-300 hover:text-white transition"
-                  aria-label={t.closeDialogue}
-                  title={t.closeDialogue}>
-                  <X size={16} />
-                </button>
               </div>
             </div>
 
             {/* NPC Spoken Line (Spanish prominent + Elegant English translation underneath) */}
             <div className="bg-stone-950/80 p-3 rounded-xl border border-amber-900/50 shadow-inner">
               <p className="text-base md:text-lg text-amber-100 font-serif leading-snug">
-                "{activeDialogueStep.npcText.spanish}"
+                "{renderSpeechText(activeDialogueStep.npcText.spanish)}"
               </p>
               <p className="text-xs md:text-sm text-amber-200/80 mt-1.5 italic font-sans border-t border-stone-800/60 pt-1">
                 ({activeDialogueStep.npcText.english})
@@ -1714,41 +1841,39 @@ export default function App() {
             </div>
 
             {/* Word Bank & Vocab Notes Panel (Key Spanish words defined in English) */}
-            {showVocabNotes && activeDialogueStep.vocabNotes && (
-              <div className="bg-stone-900/90 border border-amber-700/40 rounded-xl p-2.5 flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[11px] text-amber-400 font-bold uppercase tracking-wider">
-                  <span className="flex items-center gap-1">
-                    <span>💡</span>
-                    <span>{t.vocabBankTitle}</span>
-                  </span>
-                  <span className="text-[10px] text-stone-400 lowercase font-normal">
-                    {t.vocabBankSubtitle}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                  {activeDialogueStep.vocabNotes.map((vocab, vIdx) => (
-                    <div
-                      key={vIdx}
-                      className="bg-stone-950/70 px-2 py-1 rounded border border-stone-800 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          speakSpanishPhrase(vocab.term, currentRegion.id, true)
-                        }
-                        className="font-semibold text-amber-200 font-serif inline-flex items-center gap-1 hover:text-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
-                        aria-label={`${t.listenTermButton}: ${vocab.term}`}
-                        title={t.listenTermButton}>
-                        <span>{vocab.term}</span>
-                        <Volume2 size={12} className="shrink-0" />
-                      </button>
-                      <span className="text-[11px] text-stone-300 italic text-right">
-                        = {vocab.definition}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+            <div className="bg-stone-900/90 border border-amber-700/40 rounded-xl p-2.5 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-[11px] text-amber-400 font-bold uppercase tracking-wider">
+                <span className="flex items-center gap-1">
+                  <span>💡</span>
+                  <span>{t.vocabBankTitle}</span>
+                </span>
+                <span className="text-[10px] text-stone-400 lowercase font-normal">
+                  {t.vocabBankSubtitle}
+                </span>
               </div>
-            )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                {(activeDialogueStep.vocabNotes || []).map((vocab, vIdx) => (
+                  <div
+                    key={vIdx}
+                    className="bg-stone-950/70 px-2 py-1 rounded border border-stone-800 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakSpanishPhrase(vocab.term, currentRegion.id, true)
+                      }
+                      className="font-semibold text-amber-200 font-serif inline-flex items-center gap-1 hover:text-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                      aria-label={`${t.listenTermButton}: ${vocab.term}`}
+                      title={t.listenTermButton}>
+                      <span>{renderSpeechText(vocab.term)}</span>
+                      <Volume2 size={12} className="shrink-0" />
+                    </button>
+                    <span className="text-[11px] text-stone-300 italic text-right">
+                      = {vocab.definition}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {/* Speech Accuracy Recognition Result Celebratory Card */}
             {speechAccuracyFeedback && (
@@ -1897,7 +2022,7 @@ export default function App() {
                 } flex flex-col gap-1 text-xs md:text-sm animate-fade-in`}>
                 <div className="flex items-center gap-2 font-bold">
                   <span>{dialogueFeedback.isCorrect ? '✨' : '⚠️'}</span>
-                  <span>"{dialogueFeedback.text}"</span>
+                  <span>"{renderSpeechText(dialogueFeedback.text)}"</span>
                 </div>
                 <p className="text-[11px] text-stone-300 italic">
                   💡 {dialogueFeedback.insight}
@@ -1910,12 +2035,6 @@ export default function App() {
                   <div className="flex items-center justify-between text-xs text-stone-400">
                     <span>{t.chooseResponseOrMic}</span>
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setIsSimulatorOpen(true)}
-                        className="px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 transition"
-                        title="Practice Spanish typing and pronunciation simulator">
-                        {t.typeSimulatorBtn}
-                      </button>
                       <button
                         onClick={toggleSpeechRecognition}
                         className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition ${
@@ -1960,72 +2079,6 @@ export default function App() {
                 </div>
               )
             )}
-          </div>
-        )}
-
-        {/* PRONUNCIATION PRACTICE & SIMULATOR MODAL */}
-        {isSimulatorOpen && (
-          <div className="absolute inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
-            <div className="bg-stone-900 border-2 border-amber-500 rounded-2xl p-6 max-w-md w-full shadow-2xl flex flex-col gap-4 text-stone-200">
-              <div className="flex items-center justify-between border-b border-stone-800 pb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">🎙️</span>
-                  <h3 className="text-lg font-bold text-amber-400">
-                    {t.simulatorTitle}
-                  </h3>
-                </div>
-                <button
-                  onClick={() => setIsSimulatorOpen(false)}
-                  className="p-1 rounded-lg hover:bg-stone-800 text-stone-400 hover:text-white">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <p className="text-xs text-stone-300 leading-relaxed">
-                {t.simulatorDesc}
-              </p>
-
-              {/* Quick Choice Fillers */}
-              {activeDialogueStep && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[11px] text-stone-400">
-                    Quickly paste a response option to practice:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeDialogueStep.options.map((opt, idx) => (
-                      <button
-                        key={opt.id}
-                        onClick={() => setSimulatorInputText(opt.spanish)}
-                        className="text-[11px] bg-stone-800 hover:bg-amber-900 px-2.5 py-1 rounded-lg border border-stone-700 text-amber-300 transition">
-                        Option [{idx + 1}]
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <textarea
-                value={simulatorInputText}
-                onChange={(e) => setSimulatorInputText(e.target.value)}
-                placeholder={t.simulatorInputPlaceholder}
-                rows={3}
-                className="w-full bg-stone-950 border border-amber-700/60 rounded-xl p-3 text-xs md:text-sm text-amber-100 placeholder-stone-500 focus:outline-none focus:border-amber-400"
-              />
-
-              <div className="flex gap-2">
-                <button
-                  onClick={handleSimulatorSubmit}
-                  disabled={!simulatorInputText.trim()}
-                  className="flex-1 bg-amber-500 hover:bg-amber-400 disabled:bg-stone-700 disabled:text-stone-500 text-stone-950 font-bold py-2.5 rounded-xl transition text-xs md:text-sm shadow-md">
-                  {t.testPronunciationBtn}
-                </button>
-                <button
-                  onClick={() => setIsSimulatorOpen(false)}
-                  className="px-4 bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs rounded-xl transition">
-                  {t.cancelVoiceBtn}
-                </button>
-              </div>
-            </div>
           </div>
         )}
 

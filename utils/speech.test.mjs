@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {findSpanishSpeechVoice} from './speech.ts';
+import {findSpanishSpeechVoice, getSpeechWordRange} from './speech.ts';
 
 const voice = (name, lang) => ({name, lang});
 
@@ -36,4 +36,12 @@ test('returns no voice when the browser has no Spanish voices', () => {
     findSpanishSpeechVoice([voice('English Voice', 'en-US')], true),
     undefined,
   );
+});
+
+test('finds Spanish words at speech boundary offsets', () => {
+  const phrase = '¡Qué bonito día!';
+
+  assert.deepEqual(getSpeechWordRange(phrase, 1), {start: 1, end: 4});
+  assert.deepEqual(getSpeechWordRange(phrase, 4), {start: 5, end: 11});
+  assert.equal(getSpeechWordRange(phrase, phrase.length), null);
 });
