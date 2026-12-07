@@ -10,6 +10,10 @@ The site is redeployed automatically whenever changes are pushed to the `main` b
 
 Spoken dialogue uses voices available in the visitor's browser. Ximena prefers an available Spanish voice with a feminine name; if none is identifiable, the browser's first Spanish voice is used.
 
+## Gameplay notes
+
+Earn all three regional passport stamps and at least 400 pronunciation points to win. Spoken responses must reach 80% accuracy before they can be submitted; low-accuracy attempts can be retried. Pronunciation points are earned even when declining a guide's invitation. English translations of guide dialogue are visible by default, while response translations are optional.
+
 ## Run locally
 
 ```sh

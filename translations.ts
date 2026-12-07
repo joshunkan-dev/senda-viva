@@ -24,8 +24,13 @@ export interface UiTranslations {
   talkMobilePrompt: string;
   talkButtonMobile: string;
   hearPronunciation: string;
-  showEnglishSubtitles: string;
-  hideEnglishSubtitles: string;
+  showChoiceTranslations: string;
+  hideChoiceTranslations: string;
+  muteGuideVoice: string;
+  unmuteGuideVoice: string;
+  closeDialogue: string;
+  pronunciationProgress: (points: number, target: number) => string;
+  pronunciationGoalRemaining: (points: number, target: number) => string;
   vocabBankTitle: string;
   vocabBankSubtitle: string;
   chooseResponseOrMic: string;
@@ -66,7 +71,7 @@ export interface UiTranslations {
   gameOverDesc: (score: number) => string;
   tryAgainButton: string;
   victoryTitle: string;
-  victoryDesc: (score: number) => string;
+  victoryDesc: (score: number, pronunciationPoints: number, target: number) => string;
   playAgainButton: string;
   speechNotSupportedNotice: string;
   arrivalToast: (name: string, country: string) => string;
@@ -83,6 +88,7 @@ export interface UiTranslations {
   speechResultTitle: string;
   selectedChoiceNum: (n: number) => string;
   accuracyLabel: string;
+  speechAccuracyRetry: (accuracy: number, required: number) => string;
   bonusPointsEarned: (pts: number) => string;
   continueAfterVoice: string;
   typeSimulatorBtn: string;
@@ -207,8 +213,15 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     talkMobilePrompt: '💬 Tap to talk',
     talkButtonMobile: 'TALK',
     hearPronunciation: 'Listen to Voice',
-    showEnglishSubtitles: 'Show English',
-    hideEnglishSubtitles: 'Hide English',
+    showChoiceTranslations: 'Show answer translations',
+    hideChoiceTranslations: 'Hide answer translations',
+    muteGuideVoice: 'Mute guide voice',
+    unmuteGuideVoice: 'Unmute guide voice',
+    closeDialogue: 'Close dialogue',
+    pronunciationProgress: (points: number, target: number) =>
+      `Pronunciation ${points}/${target}`,
+    pronunciationGoalRemaining: (points: number, target: number) =>
+      `All stamps earned! Get ${Math.max(0, target - points)} more pronunciation points to win.`,
     vocabBankTitle: 'Word Bank & Vocab Notes',
     vocabBankSubtitle: 'Key Spanish terms in this conversation:',
     chooseResponseOrMic: 'Choose your response in Spanish (or speak into the mic):',
@@ -224,14 +237,14 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     stampEarnedBadge: '✓ Stamp Earned',
     mentorBadge: 'Cultural Mentor',
     passportTitle: 'Cultural Passport & Stamps',
-    passportSubtitle: 'Collect all 3 cultural stamps to complete your Spanish adventure',
+    passportSubtitle: 'Earn all 3 stamps and 400 pronunciation points to complete your Spanish adventure',
     noStampBadge: 'No Stamp Yet',
     completeDialogueLabel: 'Complete dialogue',
     totalFluencyLabel: 'Total Fluency Score:',
     howToPlayTitle: 'How to Play',
     howToPlayMovement: 'Movement: Use W/A/S/D or Arrow keys (or virtual D-Pad on touch devices) to explore town plazas.',
-    howToPlayDialogue: 'Dialogue: Approach local mentors and press E or tap Talk. Spanish text is accompanied by English translations and vocab notes.',
-    howToPlayVoice: 'Voice & Accuracy: Answer by speaking in Spanish with your mic or clicking one of the suggested responses. Accurate speech earns up to +50 bonus points!',
+    howToPlayDialogue: 'Dialogue: Approach local mentors and press E or tap Talk. Guide dialogue includes English translations; response translations are optional.',
+    howToPlayVoice: 'Voice & Accuracy: Speak a response with at least 80% accuracy to submit it and earn up to 50 pronunciation points. Collect 400 pronunciation points and all 3 stamps to win.',
     howToPlayHearts: 'Confidence: Respectful and culturally aware responses earn fluency points and stamps. Rushing costs hearts.',
     understoodButton: 'Got It',
     gameMenuTitle: 'GAME MENU',
@@ -249,7 +262,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     gameOverDesc: (score: number) => `Final score: ${score} pts. Reflect on local conversational courtesies and try again.`,
     tryAgainButton: 'TRY AGAIN',
     victoryTitle: 'PASSPORT COMPLETE!',
-    victoryDesc: (score: number) => `Congratulations! You completed cultural exchanges in Malabo, Antigua, and La Paz with ${score} points.`,
+    victoryDesc: (score: number, pronunciationPoints: number, target: number) => `Congratulations! You earned all three regional stamps and ${pronunciationPoints}/${target} pronunciation points, with ${score} total points.`,
     playAgainButton: 'PLAY AGAIN',
     speechNotSupportedNotice: 'Speech recognition is not supported in this browser. Use the Type/Practice Simulator below!',
     arrivalToast: (name: string, country: string) => `You have arrived in ${name}, ${country}!`,
@@ -266,6 +279,8 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     speechResultTitle: 'Speech Recognized!',
     selectedChoiceNum: (n: number) => `Selected Choice: Option [${n}]`,
     accuracyLabel: 'Pronunciation Accuracy',
+    speechAccuracyRetry: (accuracy: number, required: number) =>
+      `${accuracy}% accuracy. Try the sentence again to reach at least ${required}%.`,
     bonusPointsEarned: (pts: number) => `+${pts} pts Speaking Bonus!`,
     continueAfterVoice: 'Continue Dialogue',
     typeSimulatorBtn: '⌨️ Practice Simulator',
@@ -391,8 +406,15 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     talkMobilePrompt: '💬 Toca para hablar',
     talkButtonMobile: 'HABLAR',
     hearPronunciation: 'Escuchar Voz',
-    showEnglishSubtitles: 'Mostrar Inglés',
-    hideEnglishSubtitles: 'Ocultar Inglés',
+    showChoiceTranslations: 'Mostrar traducciones de respuestas',
+    hideChoiceTranslations: 'Ocultar traducciones de respuestas',
+    muteGuideVoice: 'Silenciar voz del guía',
+    unmuteGuideVoice: 'Activar voz del guía',
+    closeDialogue: 'Cerrar diálogo',
+    pronunciationProgress: (points: number, target: number) =>
+      `Pronunciación ${points}/${target}`,
+    pronunciationGoalRemaining: (points: number, target: number) =>
+      `¡Sellos completos! Gana ${Math.max(0, target - points)} puntos más de pronunciación para vencer.`,
     vocabBankTitle: 'Banco de Palabras & Vocabulario',
     vocabBankSubtitle: 'Términos en español clave en esta conversación:',
     chooseResponseOrMic: 'Elige tu respuesta en español (o habla al micrófono):',
@@ -408,14 +430,14 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     stampEarnedBadge: '✓ Sello Obtenido',
     mentorBadge: 'Mentor Cultural',
     passportTitle: 'Diario de Viaje & Sellos',
-    passportSubtitle: 'Colecciona los 3 sellos para completar tu aventura cultural',
+    passportSubtitle: 'Obtén los 3 sellos y 400 puntos de pronunciación para completar tu aventura cultural',
     noStampBadge: 'Sin Sello Aún',
     completeDialogueLabel: 'Completa el diálogo',
     totalFluencyLabel: 'Puntuación Total de Fluidez:',
     howToPlayTitle: 'Cómo Jugar',
     howToPlayMovement: 'Movimiento: Usa W/A/S/D o Flechas (o D-Pad en móvil) para explorar las calles de cada pueblo.',
-    howToPlayDialogue: 'Diálogo: Acércate a los mentores y presiona E o pulsa Hablar. Se muestra el texto en español junto con traducción en inglés.',
-    howToPlayVoice: 'Voz & Opciones: Responde hablando en español con tu micrófono o pulsando opciones. ¡La precisión otorga hasta +50 pts de bono!',
+    howToPlayDialogue: 'Diálogo: Acércate a los mentores y presiona E o pulsa Hablar. El diálogo del guía incluye traducción; las respuestas se pueden traducir opcionalmente.',
+    howToPlayVoice: 'Voz y precisión: Pronuncia una respuesta con al menos 80% de precisión para enviarla y ganar hasta 50 puntos. Obtén 400 puntos de pronunciación y los 3 sellos para vencer.',
     howToPlayHearts: 'Confianza: Las respuestas respetuosas otorgan puntos y sellos. Rushing o descortesía cuesta corazones.',
     understoodButton: 'Entendido',
     gameMenuTitle: 'MENÚ DE JUEGO',
@@ -433,7 +455,7 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     gameOverDesc: (score: number) => `Puntuación final: ${score} pts. Reflexiona sobre las cortesías locales y vuelve a intentarlo.`,
     tryAgainButton: 'REINTENTAR VIAJE',
     victoryTitle: '¡PASAPORTE COMPLETO!',
-    victoryDesc: (score: number) => `¡Felicitaciones! Has completado los intercambios culturales en Malabo, Antigua y La Paz con ${score} puntos.`,
+    victoryDesc: (score: number, pronunciationPoints: number, target: number) => `¡Felicitaciones! Obtuviste los tres sellos regionales y ${pronunciationPoints}/${target} puntos de pronunciación, con ${score} puntos en total.`,
     playAgainButton: 'JUGAR DE NUEVO',
     speechNotSupportedNotice: 'El reconocimiento de voz no está habilitado en este navegador. ¡Usa el simulador interactivo abajo!',
     arrivalToast: (name: string, country: string) => `¡Has llegado a ${name}, ${country}!`,
@@ -450,6 +472,8 @@ export const TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
     speechResultTitle: '¡Voz Reconocida!',
     selectedChoiceNum: (n: number) => `Opción Seleccionada: [${n}]`,
     accuracyLabel: 'Precisión de Pronunciación',
+    speechAccuracyRetry: (accuracy: number, required: number) =>
+      `${accuracy}% de precisión. Repite la frase hasta alcanzar al menos ${required}%.`,
     bonusPointsEarned: (pts: number) => `+${pts} pts Bono de Pronunciación!`,
     continueAfterVoice: 'Continuar Diálogo',
     typeSimulatorBtn: '⌨️ Simulador de Práctica',

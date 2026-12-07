@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test utils/speech.test.mjs"
+    "test": "node --experimental-strip-types --test utils/speech.test.mjs utils/gameProgress.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

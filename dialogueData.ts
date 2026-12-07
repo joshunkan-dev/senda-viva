@@ -109,7 +109,7 @@ export const REGIONS: Record<RegionId, RegionData> = {
         vocabNotes: [
           {term: 'Cascadas', definition: 'Waterfalls / cascades (Cascadas de Iladyi on Bioko Island)'},
           {term: 'Pantano', definition: 'Swamp / mangrove marshland'},
-          {term: 'Tronco', definition: 'Floating log / mahogany tree trunk'},
+          {term: 'Crucemos', definition: "Let's cross / let us cross"},
           {term: 'Llévame', definition: 'Take me ("¡Llévame contigo!" = Take me with you!)'},
         ],
         options: [

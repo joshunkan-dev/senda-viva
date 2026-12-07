@@ -45,6 +45,13 @@ import {
 } from './utils/usePlayground';
 import {findSpanishSpeechVoice} from './utils/speech';
 import {
+  hasAllRegionalStamps,
+  MINIMUM_SPEECH_ACCURACY,
+  meetsMinimumSpeechAccuracy,
+  meetsPassportRequirements,
+  PRONUNCIATION_POINTS_REQUIRED,
+} from './utils/gameProgress';
+import {
   REGIONS,
   RegionId,
   RegionData,
@@ -344,6 +351,10 @@ export default function App() {
     antigua: false,
     lapaz: false,
   });
+  const unlockedStampsRef = useRef(unlockedStamps);
+  unlockedStampsRef.current = unlockedStamps;
+  const [pronunciationPoints, setPronunciationPoints] = useState(0);
+  const pronunciationPointsRef = useRef(0);
   const [cerroTrailCompleted, setCerroTrailCompleted] = useState(false);
   const [isTrailMinigameActive, setIsTrailMinigameActive] = useState(false);
   const isTrailMinigameActiveRef = useRef(false);
@@ -377,7 +388,7 @@ export default function App() {
     isGameMenuOpen,
   );
 
-  // Active Cutscene Dialogue State (English translations VISIBLE by default for learners)
+  // Active Cutscene Dialogue State
   const [activeDialogueStep, setActiveDialogueStep] = useState<DialogueStep | null>(
     null,
   );
@@ -386,8 +397,9 @@ export default function App() {
     insight: string;
     isCorrect: boolean;
   } | null>(null);
-  const [showEnglishTranslation, setShowEnglishTranslation] = useState(true);
+  const [showChoiceTranslations, setShowChoiceTranslations] = useState(false);
   const [showVocabNotes, setShowVocabNotes] = useState(true);
+  const [isGuideVoiceMuted, setIsGuideVoiceMuted] = useState(false);
 
   // Speech Recognition States
   const [isListening, setIsListening] = useState(false);
@@ -395,10 +407,17 @@ export default function App() {
   const [speechSupported, setSpeechSupported] = useState(true);
   const [speechAccuracyFeedback, setSpeechAccuracyFeedback] =
     useState<AccuracyResult | null>(null);
+  const [speechRetryAccuracy, setSpeechRetryAccuracy] = useState<number | null>(
+    null,
+  );
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [simulatorInputText, setSimulatorInputText] = useState('');
   const recognitionRef = useRef<any>(null);
   const latestTranscriptRef = useRef('');
+  const dialogueTransitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const isResponsePendingRef = useRef(false);
 
   // Interactive Toast Message
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -411,6 +430,73 @@ export default function App() {
       setToastMessage(null);
     }, dur);
   }, []);
+
+  const tryCompletePassport = useCallback(
+    (stamps: Record<RegionId, boolean>, points: number) => {
+      if (
+        gameStateRef.current.status !== 'PLAYING' ||
+        runWonRef.current ||
+        !meetsPassportRequirements(stamps, points)
+      ) {
+        return false;
+      }
+
+      runWonRef.current = true;
+      setTimeout(() => {
+        setGameState((prev) => ({...prev, status: 'VICTORY'}));
+      }, 450);
+      return true;
+    },
+    [],
+  );
+
+  const awardPronunciationPoints = useCallback(
+    (points: number) => {
+      const earned = Math.max(0, Math.floor(points));
+      if (!earned) return;
+
+      const total = pronunciationPointsRef.current + earned;
+      pronunciationPointsRef.current = total;
+      setPronunciationPoints(total);
+      setGameState((prev) => ({...prev, score: prev.score + earned}));
+      tryCompletePassport(unlockedStampsRef.current, total);
+    },
+    [tryCompletePassport],
+  );
+
+  const awardRegionalStamp = useCallback(
+    (regionId: RegionId, announce = false) => {
+      const previous = unlockedStampsRef.current;
+      const updated = {...previous, [regionId]: true};
+      unlockedStampsRef.current = updated;
+      setUnlockedStamps(updated);
+
+      const allNowEarned = hasAllRegionalStamps(updated);
+      const allJustEarned =
+        allNowEarned && !hasAllRegionalStamps(previous);
+      if (allJustEarned) {
+        gameAudio.playLevelUpStinger();
+        if (pronunciationPointsRef.current < PRONUNCIATION_POINTS_REQUIRED) {
+          showToast(
+            t.pronunciationGoalRemaining(
+              pronunciationPointsRef.current,
+              PRONUNCIATION_POINTS_REQUIRED,
+            ),
+            5000,
+          );
+        }
+      } else if (announce && !previous[regionId]) {
+        gameAudio.playLevelUpStinger();
+        const region = REGIONS[regionId];
+        const stampName =
+          uiLang === 'en' ? region.stampTitleEn : region.stampTitle;
+        showToast(t.stampEarnedToast(stampName), 5000);
+      }
+
+      return updated;
+    },
+    [showToast, t, uiLang],
+  );
 
   // Animation Timer Ref for smooth breathing & strides
   const animTimerRef = useRef(0);
@@ -501,7 +587,8 @@ export default function App() {
 
   // Web Speech Synthesis with Region-Specific Voice Timbre & Audio Chirps
   const speakSpanishPhrase = useCallback(
-    (text: string, characterId?: RegionId) => {
+    (text: string, characterId?: RegionId, forcePlayback = false) => {
+      if (isGuideVoiceMuted && !forcePlayback) return;
       const targetChar = characterId || currentRegionRef.current;
       gameAudio.playCharacterDialogueChirp(targetChar);
 
@@ -537,12 +624,64 @@ export default function App() {
         }
       }
     },
-    [],
+    [isGuideVoiceMuted],
   );
+
+  const closeDialogue = useCallback(() => {
+    if (dialogueTransitionTimeoutRef.current !== null) {
+      clearTimeout(dialogueTransitionTimeoutRef.current);
+      dialogueTransitionTimeoutRef.current = null;
+    }
+    isResponsePendingRef.current = false;
+    latestTranscriptRef.current = '';
+    if (recognitionRef.current && isListening) {
+      try {
+        recognitionRef.current.abort();
+      } catch (error) {
+        console.warn('Speech recognition abort error:', error);
+      }
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsListening(false);
+    setTranscribedText('');
+    setIsSimulatorOpen(false);
+    setSpeechAccuracyFeedback(null);
+    setSpeechRetryAccuracy(null);
+    setDialogueFeedback(null);
+    setActiveDialogueStep(null);
+  }, [isListening]);
+
+  useEffect(() => {
+    if (gameState.status === 'GAME_OVER' || gameState.status === 'VICTORY') {
+      closeDialogue();
+    }
+  }, [closeDialogue, gameState.status]);
+
+  useEffect(() => {
+    const minigameActive =
+      isTrailMinigameActive || isSwampMinigameActive || isJamMinigameActive;
+    if (
+      (!activeDialogueStep && !minigameActive) ||
+      gameState.status !== 'PLAYING'
+    ) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+  }, [
+    activeDialogueStep,
+    gameState.status,
+    isJamMinigameActive,
+    isSwampMinigameActive,
+    isTrailMinigameActive,
+  ]);
 
   // Setup / Switch Region
   const switchRegion = useCallback(
     (regionId: RegionId) => {
+      closeDialogue();
       setCurrentRegionId(regionId);
       currentRegionRef.current = regionId;
       const rData = REGIONS[regionId];
@@ -562,9 +701,6 @@ export default function App() {
       mentorRef.current.x = rData.mentorX;
       mentorRef.current.y = rData.mentorY;
 
-      setActiveDialogueStep(null);
-      setDialogueFeedback(null);
-      setSpeechAccuracyFeedback(null);
       setIsTrailMinigameActive(false);
       setIsSwampMinigameActive(false);
       setIsJamMinigameActive(false);
@@ -575,7 +711,7 @@ export default function App() {
       showToast(t.arrivalToast(rName, rCountry));
       gameAudio.playPowerupChime();
     },
-    [showToast, t, uiLang],
+    [closeDialogue, showToast, t, uiLang],
   );
 
   // Start / Init Game
@@ -602,9 +738,7 @@ export default function App() {
       mentorRef.current.x = rData.mentorX;
       mentorRef.current.y = rData.mentorY;
 
-      setActiveDialogueStep(null);
-      setDialogueFeedback(null);
-      setSpeechAccuracyFeedback(null);
+      closeDialogue();
       setIsTrailMinigameActive(false);
       setIsSwampMinigameActive(false);
       setIsJamMinigameActive(false);
@@ -626,7 +760,7 @@ export default function App() {
       }
       gameAudio.playConfirmSelect();
     },
-    [sdk, startingHearts],
+    [closeDialogue, sdk, startingHearts],
   );
 
   const initGame = useCallback(() => {
@@ -638,11 +772,15 @@ export default function App() {
   }, [startRun, persistenceEnabled]);
 
   const resetGame = useCallback(() => {
-    setUnlockedStamps({
+    const emptyStamps = {
       malabo: false,
       antigua: false,
       lapaz: false,
-    });
+    };
+    unlockedStampsRef.current = emptyStamps;
+    setUnlockedStamps(emptyStamps);
+    pronunciationPointsRef.current = 0;
+    setPronunciationPoints(0);
     setCerroTrailCompleted(false);
     setIsTrailMinigameActive(false);
     setBiokoSwampCompleted(false);
@@ -656,73 +794,52 @@ export default function App() {
     (bonusPoints: number) => {
       setGameState((prev) => ({...prev, score: prev.score + bonusPoints}));
       setCerroTrailCompleted(true);
-      setUnlockedStamps((prev) => ({...prev, antigua: true}));
+      awardRegionalStamp('antigua');
     },
-    [],
+    [awardRegionalStamp],
   );
 
   const handleExitTrailToAntigua = useCallback(() => {
     setIsTrailMinigameActive(false);
     gameAudio.playCrispClick();
-    // If all 3 regional stamps have now been earned, celebrate passport completion!
-    if (
-      unlockedStamps.malabo &&
-      unlockedStamps.antigua &&
-      unlockedStamps.lapaz &&
-      !runWonRef.current
-    ) {
-      setTimeout(() => {
-        setGameState((s) => ({...s, status: 'VICTORY'}));
-      }, 450);
-    }
-  }, [unlockedStamps]);
+    tryCompletePassport(
+      unlockedStampsRef.current,
+      pronunciationPointsRef.current,
+    );
+  }, [tryCompletePassport]);
 
   const handleSwampWin = useCallback(
     (bonusPoints: number) => {
       setGameState((prev) => ({...prev, score: prev.score + bonusPoints}));
       setBiokoSwampCompleted(true);
-      setUnlockedStamps((prev) => ({...prev, malabo: true}));
+      awardRegionalStamp('malabo');
     },
-    [],
+    [awardRegionalStamp],
   );
 
   const handleExitSwampToMalabo = useCallback(() => {
     setIsSwampMinigameActive(false);
     gameAudio.playCrispClick();
-    // If all 3 regional stamps have now been earned, celebrate passport completion!
-    if (
-      unlockedStamps.malabo &&
-      unlockedStamps.antigua &&
-      unlockedStamps.lapaz &&
-      !runWonRef.current
-    ) {
-      setTimeout(() => {
-        setGameState((s) => ({...s, status: 'VICTORY'}));
-      }, 450);
-    }
-  }, [unlockedStamps]);
+    tryCompletePassport(
+      unlockedStampsRef.current,
+      pronunciationPointsRef.current,
+    );
+  }, [tryCompletePassport]);
 
   const handleJamWin = useCallback((bonusPoints: number) => {
     setGameState((prev) => ({...prev, score: prev.score + bonusPoints}));
     setLaPazJamCompleted(true);
-    setUnlockedStamps((prev) => ({...prev, lapaz: true}));
-  }, []);
+    awardRegionalStamp('lapaz');
+  }, [awardRegionalStamp]);
 
   const handleExitJamToLaPaz = useCallback(() => {
     setIsJamMinigameActive(false);
     gameAudio.playCrispClick();
-    // If all 3 regional stamps have now been earned, celebrate passport completion!
-    if (
-      unlockedStamps.malabo &&
-      unlockedStamps.antigua &&
-      unlockedStamps.lapaz &&
-      !runWonRef.current
-    ) {
-      setTimeout(() => {
-        setGameState((s) => ({...s, status: 'VICTORY'}));
-      }, 450);
-    }
-  }, [unlockedStamps]);
+    tryCompletePassport(
+      unlockedStampsRef.current,
+      pronunciationPointsRef.current,
+    );
+  }, [tryCompletePassport]);
 
   usePlaygroundGameLifecycle(gameState, sdk);
 
@@ -742,9 +859,11 @@ export default function App() {
   const openMentorDialogue = useCallback(() => {
     const rData = REGIONS[currentRegionRef.current];
     const initialStep = rData.dialogueSteps[0];
+    isResponsePendingRef.current = false;
     setActiveDialogueStep(initialStep);
     setDialogueFeedback(null);
     setSpeechAccuracyFeedback(null);
+    setSpeechRetryAccuracy(null);
     gameAudio.playConfirmSelect();
     speakSpanishPhrase(initialStep.npcText.spanish, rData.id);
   }, [speakSpanishPhrase]);
@@ -752,22 +871,24 @@ export default function App() {
   // Handle Response Selection (Click, Tap, Key 1/2/3, or Speech Recognition)
   const handleSelectOption = useCallback(
     (opt: DialogueOption, fromVoice = false, customBonus?: number) => {
-      if (!activeDialogueStep) return;
+      if (!activeDialogueStep || isResponsePendingRef.current) return;
+      isResponsePendingRef.current = true;
+      setSpeechRetryAccuracy(null);
 
       const rData = REGIONS[currentRegionRef.current];
       const bonusVoice = fromVoice
         ? (customBonus ?? (getConfig('voiceBonusPoints') as number))
         : 0;
-      const pts = opt.scoreBonus + bonusVoice;
+
+      if (fromVoice && bonusVoice > 0) {
+        awardPronunciationPoints(bonusVoice);
+        showToast(t.bonusPointsEarned(bonusVoice), 2600);
+      }
 
       if (opt.isRespectful) {
         gameAudio.playPowerupChime();
-        setGameState((prev) => ({...prev, score: prev.score + pts}));
+        setGameState((prev) => ({...prev, score: prev.score + opt.scoreBonus}));
         spawnCelebrationParticles(mentorRef.current.x + 48, mentorRef.current.y);
-
-        if (fromVoice && bonusVoice > 0) {
-          showToast(t.bonusPointsEarned(bonusVoice), 2600);
-        }
 
         setDialogueFeedback({
           text: opt.npcReaction.spanish,
@@ -778,67 +899,52 @@ export default function App() {
         speakSpanishPhrase(opt.npcReaction.spanish, rData.id);
 
         if (opt.triggersMinigame === 'guatemala_trail') {
-          setTimeout(() => {
-            setActiveDialogueStep(null);
-            setDialogueFeedback(null);
-            setSpeechAccuracyFeedback(null);
+          dialogueTransitionTimeoutRef.current = setTimeout(() => {
+            dialogueTransitionTimeoutRef.current = null;
+            closeDialogue();
             setIsTrailMinigameActive(true);
           }, 2100);
           return;
         }
 
         if (opt.triggersMinigame === 'malabo_swamp') {
-          setTimeout(() => {
-            setActiveDialogueStep(null);
-            setDialogueFeedback(null);
-            setSpeechAccuracyFeedback(null);
+          dialogueTransitionTimeoutRef.current = setTimeout(() => {
+            dialogueTransitionTimeoutRef.current = null;
+            closeDialogue();
             setIsSwampMinigameActive(true);
           }, 2100);
           return;
         }
 
         if (opt.triggersMinigame === 'lapaz_jam') {
-          setTimeout(() => {
-            setActiveDialogueStep(null);
-            setDialogueFeedback(null);
-            setSpeechAccuracyFeedback(null);
+          dialogueTransitionTimeoutRef.current = setTimeout(() => {
+            dialogueTransitionTimeoutRef.current = null;
+            closeDialogue();
             setIsJamMinigameActive(true);
           }, 2100);
           return;
         }
 
-        setTimeout(() => {
+        dialogueTransitionTimeoutRef.current = setTimeout(() => {
+          dialogueTransitionTimeoutRef.current = null;
           const nextStep = rData.dialogueSteps.find(
             (s) => s.stepId === activeDialogueStep.stepId + 1,
           );
 
           if (nextStep) {
+            isResponsePendingRef.current = false;
             setActiveDialogueStep(nextStep);
             setDialogueFeedback(null);
             setSpeechAccuracyFeedback(null);
+            setSpeechRetryAccuracy(null);
             speakSpanishPhrase(nextStep.npcText.spanish, rData.id);
           } else {
-            // Milestone Completed: Earn Regional Stamp!
-            setUnlockedStamps((prev) => {
-              const updated = {...prev, [rData.id]: true};
-              const allDone = Object.values(updated).every(Boolean);
-
-              if (allDone) {
-                setTimeout(() => {
-                  setGameState((s) => ({...s, status: 'VICTORY'}));
-                }, 1200);
-              } else {
-                gameAudio.playLevelUpStinger();
-                const stampName =
-                  uiLang === 'en' ? rData.stampTitleEn : rData.stampTitle;
-                showToast(t.stampEarnedToast(stampName), 5000);
-              }
-              return updated;
-            });
-
-            setActiveDialogueStep(null);
-            setDialogueFeedback(null);
-            setSpeechAccuracyFeedback(null);
+            const updatedStamps = awardRegionalStamp(rData.id, true);
+            tryCompletePassport(
+              updatedStamps,
+              pronunciationPointsRef.current,
+            );
+            closeDialogue();
           }
         }, 3200);
       } else {
@@ -854,6 +960,12 @@ export default function App() {
           isCorrect: false,
         });
 
+        speakSpanishPhrase(opt.npcReaction.spanish, rData.id);
+        dialogueTransitionTimeoutRef.current = setTimeout(() => {
+          dialogueTransitionTimeoutRef.current = null;
+          closeDialogue();
+        }, 2400);
+
         if (nextHearts <= 0) {
           setTimeout(() => {
             setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
@@ -863,11 +975,14 @@ export default function App() {
     },
     [
       activeDialogueStep,
+      awardPronunciationPoints,
+      awardRegionalStamp,
+      closeDialogue,
       showToast,
       spawnCelebrationParticles,
       speakSpanishPhrase,
       t,
-      uiLang,
+      tryCompletePassport,
     ],
   );
 
@@ -881,9 +996,16 @@ export default function App() {
       );
 
       if (result) {
+        if (!meetsMinimumSpeechAccuracy(result.accuracy)) {
+          setSpeechAccuracyFeedback(null);
+          setSpeechRetryAccuracy(result.accuracy);
+          return;
+        }
+        setSpeechRetryAccuracy(null);
         setSpeechAccuracyFeedback(result);
         gameAudio.playCoinPickup();
       } else {
+        setSpeechRetryAccuracy(null);
         showToast(t.noSpeechDetected, 3000);
       }
     },
@@ -971,6 +1093,7 @@ export default function App() {
         latestTranscriptRef.current = '';
         setTranscribedText('');
         setSpeechAccuracyFeedback(null);
+        setSpeechRetryAccuracy(null);
         recognitionRef.current.start();
         gameAudio.playCrispClick();
       } catch (err) {
@@ -1379,6 +1502,20 @@ export default function App() {
               {gameState.score} {t.ptsSuffix}
             </span>
           </div>
+          <div
+            className="flex items-center gap-1 bg-stone-800/80 px-1.5 py-0.5 rounded-lg border border-emerald-500/30 text-emerald-300 text-[10px] sm:text-xs font-bold whitespace-nowrap"
+            title={t.pronunciationProgress(
+              pronunciationPoints,
+              PRONUNCIATION_POINTS_REQUIRED,
+            )}>
+            <Volume2 size={12} />
+            <span>
+              {t.pronunciationProgress(
+                pronunciationPoints,
+                PRONUNCIATION_POINTS_REQUIRED,
+              )}
+            </span>
+          </div>
         </div>
 
         {/* Center: Quick Objective Hint (Desktop Wide Only) */}
@@ -1502,8 +1639,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Hear Pronunciation & English Subtitle Toggles */}
-              <div className="flex items-center gap-2">
+              {/* Dialogue audio and learning controls */}
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <button
                   onClick={() =>
                     speakSpanishPhrase(
@@ -1524,15 +1661,44 @@ export default function App() {
                   <span className="hidden sm:inline">{t.vocabBankTitle}</span>
                 </button>
                 <button
-                  onClick={() => setShowEnglishTranslation((prev) => !prev)}
+                  onClick={() => setShowChoiceTranslations((prev) => !prev)}
                   className="px-2 py-1 bg-stone-800 hover:bg-stone-700 border border-stone-600 rounded-lg text-stone-300 text-xs flex items-center gap-1.5 transition"
-                  title="Toggle English Translation">
+                  title={showChoiceTranslations ? t.hideChoiceTranslations : t.showChoiceTranslations}>
                   <Info size={14} />
                   <span>
-                    {showEnglishTranslation
-                      ? t.hideEnglishSubtitles
-                      : t.showEnglishSubtitles}
+                    {showChoiceTranslations
+                      ? t.hideChoiceTranslations
+                      : t.showChoiceTranslations}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMuted = !isGuideVoiceMuted;
+                    setIsGuideVoiceMuted(nextMuted);
+                    if (
+                      nextMuted &&
+                      typeof window !== 'undefined' &&
+                      'speechSynthesis' in window
+                    ) {
+                      window.speechSynthesis.cancel();
+                    }
+                  }}
+                  className="px-2 py-1 bg-stone-800 hover:bg-stone-700 border border-stone-600 rounded-lg text-stone-300 text-xs flex items-center gap-1 transition"
+                  aria-label={isGuideVoiceMuted ? t.unmuteGuideVoice : t.muteGuideVoice}
+                  title={isGuideVoiceMuted ? t.unmuteGuideVoice : t.muteGuideVoice}>
+                  {isGuideVoiceMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                  <span className="hidden sm:inline">
+                    {isGuideVoiceMuted ? t.unmuteGuideVoice : t.muteGuideVoice}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDialogue}
+                  className="p-1.5 bg-stone-800 hover:bg-red-900/70 border border-stone-600 rounded-lg text-stone-300 hover:text-white transition"
+                  aria-label={t.closeDialogue}
+                  title={t.closeDialogue}>
+                  <X size={16} />
                 </button>
               </div>
             </div>
@@ -1542,11 +1708,9 @@ export default function App() {
               <p className="text-base md:text-lg text-amber-100 font-serif leading-snug">
                 "{activeDialogueStep.npcText.spanish}"
               </p>
-              {showEnglishTranslation && (
-                <p className="text-xs md:text-sm text-amber-200/80 mt-1.5 italic font-sans border-t border-stone-800/60 pt-1">
-                  ({activeDialogueStep.npcText.english})
-                </p>
-              )}
+              <p className="text-xs md:text-sm text-amber-200/80 mt-1.5 italic font-sans border-t border-stone-800/60 pt-1">
+                ({activeDialogueStep.npcText.english})
+              </p>
             </div>
 
             {/* Word Bank & Vocab Notes Panel (Key Spanish words defined in English) */}
@@ -1566,9 +1730,17 @@ export default function App() {
                     <div
                       key={vIdx}
                       className="bg-stone-950/70 px-2 py-1 rounded border border-stone-800 flex items-center justify-between gap-2">
-                      <span className="font-semibold text-amber-200 font-serif">
-                        {vocab.term}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakSpanishPhrase(vocab.term, currentRegion.id, true)
+                        }
+                        className="font-semibold text-amber-200 font-serif inline-flex items-center gap-1 hover:text-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                        aria-label={`${t.listenTermButton}: ${vocab.term}`}
+                        title={t.listenTermButton}>
+                        <span>{vocab.term}</span>
+                        <Volume2 size={12} className="shrink-0" />
+                      </button>
                       <span className="text-[11px] text-stone-300 italic text-right">
                         = {vocab.definition}
                       </span>
@@ -1603,9 +1775,11 @@ export default function App() {
                   <span className="text-amber-100 font-serif">
                     "{speechAccuracyFeedback.matchedOption.spanish}"
                   </span>
-                  <div className="text-stone-400 italic mt-0.5">
-                    ({speechAccuracyFeedback.matchedOption.english})
-                  </div>
+                  {showChoiceTranslations && (
+                    <div className="text-stone-400 italic mt-0.5">
+                      ({speechAccuracyFeedback.matchedOption.english})
+                    </div>
+                  )}
                 </div>
 
                 {/* Spoken Transcription Preview with highlighted matched words */}
@@ -1652,6 +1826,17 @@ export default function App() {
               </div>
             )}
 
+            {speechRetryAccuracy !== null && !speechAccuracyFeedback && (
+              <div
+                role="status"
+                className="p-3 rounded-xl bg-amber-950/80 border border-amber-500 text-amber-100 text-xs md:text-sm">
+                {t.speechAccuracyRetry(
+                  Math.round(speechRetryAccuracy * 100),
+                  Math.round(MINIMUM_SPEECH_ACCURACY * 100),
+                )}
+              </div>
+            )}
+
             {/* Active Speech Recognition Listening Banner */}
             {isListening && (
               <div className="bg-stone-950 border-2 border-red-500 p-3 rounded-xl flex flex-col gap-2 animate-pulse">
@@ -1686,6 +1871,7 @@ export default function App() {
                   </button>
                   <button
                     onClick={() => {
+                      latestTranscriptRef.current = '';
                       if (recognitionRef.current) {
                         try {
                           recognitionRef.current.abort();
@@ -1718,7 +1904,7 @@ export default function App() {
                 </p>
               </div>
             ) : (
-              /* Player Response Options with English translations underneath each option */
+              /* Player Response Options with optional English translations */
               !speechAccuracyFeedback && (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-xs text-stone-400">
@@ -1763,7 +1949,7 @@ export default function App() {
                           </span>
                         </div>
                         {/* Always-available English Translation in parentheses */}
-                        {showEnglishTranslation && (
+                        {showChoiceTranslations && (
                           <span className="text-[11px] text-amber-200/70 mt-1 pl-6 italic">
                             ({opt.english})
                           </span>
@@ -2037,6 +2223,31 @@ export default function App() {
                 className="p-1 rounded-lg hover:bg-stone-800 text-stone-400 hover:text-white">
                 <X size={20} />
               </button>
+            </div>
+
+            <div className="bg-stone-950/70 border border-emerald-800/50 rounded-xl p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-emerald-200">
+                  {t.pronunciationProgress(
+                    pronunciationPoints,
+                    PRONUNCIATION_POINTS_REQUIRED,
+                  )}
+                </span>
+                <span className="text-stone-400">
+                  {hasAllRegionalStamps(unlockedStamps) ? '3/3' : `${Object.values(unlockedStamps).filter(Boolean).length}/3`}
+                </span>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-stone-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      (pronunciationPoints / PRONUNCIATION_POINTS_REQUIRED) * 100,
+                    )}%`,
+                  }}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2456,7 +2667,11 @@ export default function App() {
       {gameState.status === 'VICTORY' && (
         <Overlay
           title={t.victoryTitle}
-          description={t.victoryDesc(gameState.score)}
+          description={t.victoryDesc(
+            gameState.score,
+            pronunciationPoints,
+            PRONUNCIATION_POINTS_REQUIRED,
+          )}
           actionLabel={t.playAgainButton}
           onAction={resetGame}
           icon={<RotateCw size={24} />}
