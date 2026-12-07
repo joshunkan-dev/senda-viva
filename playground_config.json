@@ -1,0 +1,86 @@
+{
+  "schema": [
+    {
+      "name": "playerSpeed",
+      "type": "number",
+      "label": "Traveler Movement Speed",
+      "default": 280,
+      "min": 150,
+      "max": 450,
+      "step": 10
+    },
+    {
+      "name": "interactionRadius",
+      "type": "number",
+      "label": "Interaction Radius",
+      "default": 95,
+      "min": 60,
+      "max": 180,
+      "step": 5
+    },
+    {
+      "name": "startingConfidenceHearts",
+      "type": "number",
+      "label": "Starting Confidence Hearts",
+      "default": 5,
+      "min": 3,
+      "max": 10,
+      "step": 1
+    },
+    {
+      "name": "fluencyPointsPerSuccess",
+      "type": "number",
+      "label": "Points Per Dialogue Success",
+      "default": 100,
+      "min": 50,
+      "max": 300,
+      "step": 25
+    },
+    {
+      "name": "voiceBonusPoints",
+      "type": "number",
+      "label": "Voice Input Bonus Points",
+      "default": 50,
+      "min": 10,
+      "max": 100,
+      "step": 10
+    },
+    {
+      "name": "speechRecognitionTimeout",
+      "type": "number",
+      "label": "Voice Recognition Timeout (sec)",
+      "default": 6,
+      "min": 3,
+      "max": 12,
+      "step": 1
+    },
+    {
+      "name": "defaultMusicVolume",
+      "type": "number",
+      "label": "Default Music Volume",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "name": "defaultSfxVolume",
+      "type": "number",
+      "label": "Default SFX Volume",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    }
+  ],
+  "values": {
+    "playerSpeed": 280,
+    "interactionRadius": 95,
+    "startingConfidenceHearts": 5,
+    "fluencyPointsPerSuccess": 100,
+    "voiceBonusPoints": 50,
+    "speechRecognitionTimeout": 6,
+    "defaultMusicVolume": 0.65,
+    "defaultSfxVolume": 0.7
+  }
+}

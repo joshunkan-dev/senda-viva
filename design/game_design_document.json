@@ -1,0 +1,123 @@
+{
+  "title": "Senda Viva",
+  "language": [
+    "es",
+    "en"
+  ],
+  "hook": "Explore rich Spanish speaking cultures",
+  "game_overview": "A top-down pixel exploration sim across Equatorial Guinea, Guatemala, and Bolivia where players converse with locals in Spanish using voice or interactive dialogue.",
+  "artstyle": "pixelated",
+  "genre": "rpg",
+  "winning_condition": "Complete cultural dialogue exchanges and earn fluency stamps across Malabo, Antigua, and La Paz to complete the Traveler's Journal.",
+  "losing_condition": "Exhausting conversational confidence hearts by repeatedly leaving interactions incomplete or misunderstanding key cultural cues.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard",
+    "dpad"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": true,
+  "mobile_playable": true,
+  "tv_playable": false,
+  "content_descriptors": [],
+  "controls": [
+    {
+      "input": "W/A/S/D or Arrow Keys",
+      "action": "Walk around regional plazas or hop grid-by-grid across lanes in Bioko Swamp Crossing."
+    },
+    {
+      "input": "E or Spacebar / Tap Talk Button",
+      "action": "Interact with locals, start conversations, confirm responses, or strum on the beat in La Paz Plaza Jam."
+    },
+    {
+      "input": "Microphone Button / Spacebar Hold",
+      "action": "Activate Web Speech API voice recognition to speak Spanish directly."
+    },
+    {
+      "input": "1 / 2 / 3 Keys or Screen Tap",
+      "action": "Select suggested dialogue responses if speech input is not available."
+    },
+    {
+      "input": "Tap or Hold Spacebar / Click / Touch (Horseback Trail Run)",
+      "action": "Quick tap to hop small hazards; hold to extend hang-time over wide rain puddles."
+    },
+    {
+      "input": "Spacebar / J / K / Click / Tap (La Paz Plaza Jam)",
+      "action": "Mirror the cajón percussionist's rhythmic phrases back on guitar in sync with Mateo."
+    },
+    {
+      "input": "M / Map Button",
+      "action": "Open regional atlas to travel between Malabo, Antigua, and La Paz."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Design Pillars",
+      "content": "1. Authentic Cultural Reverence: Deeply honor the unique history, dialects, and warmth of Malabo (Equatorial Guinea), Antigua (Guatemala), and La Paz/Sucre (Bolivia) with generous, nuanced local interactions. 2. Natural Voice & Dialogue Immersion: Empower players to speak aloud via the browser Web Speech API with real-time transcription, paired with frictionless multiple-choice click fallbacks for all device types. 3. Warm Nostalgic Pixel Sim Feel: Deliver a vibrant 16-bit overworld packed with ambient life, regional monuments, market stalls, and heartwarming narrative cutscenes.",
+      "summary": "Authentic cultural reverence, engaging speech mechanics, and warm retro aesthetics."
+    },
+    {
+      "title": "Core Loop",
+      "content": "The player explores authentic pixel-art neighborhood maps in three distinct Hispanic regions. Approaching locals triggers rich narrative cutscenes where NPCs introduce regional traditions, ask conversational prompts, and share folklore. The player responds either by speaking into their microphone (transcribed in real time) or selecting transcribed response phrases. Successful exchanges reward Fluency Points, Cultural Insights, and regional journal stamps that unlock new spots and travel routes.",
+      "summary": "Explore destinations, interact with locals, practice Spanish, and collect journal stamps."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Web Speech Recognition Engine: Integrates browser speech-to-text with word-by-word accuracy scoring (up to +50 bonus fluency points) for Spanish phrases. 2. Branching Cutscene Dialogue: Dynamic dialogue trees with English translations, vocabulary notes, and unique character voices across Malabo, Antigua, and La Paz. 3. 60-Second Horseback Trail Run (Antigua): Accepting Ximena's invitation to ride to Cerro de la Cruz launches a 60-second side-scrolling horseback ride that accelerates to a full gallop, with seated equestrian sprites, grounded hoofbeats, wet puddle splash SFX, and Ximena calling '¡Salta!' before charging stray dogs. 4. Bioko Swamp Crossing (Malabo, Equatorial Guinea): Accepting Okomo's invitation to visit Cascadas de Iladyi launches a continuous 3-stage vertical road and mangrove swamp crossing where every successive lane moves faster and Okomo calls '¡Llévame contigo!' on his turn. 5. La Paz Plaza Rhythm Jam (La Paz, Bolivia): Accepting Mateo's invitation to jam on traditional Bolivian music launches a lively street-busker call-and-response rhythm session on a La Paz plaza in front of a cheering local crowd. Listen closely as the seated cajón percussionist taps out escalating Andean folk rhythmic phrases alongside a crisp steady metronome, then mirror each exact beat back on guitar with Mateo across all 5 musical rounds—finish the entire song with 80% or higher rhythm accuracy to win and ring out a triumphant final victory chord, or restart from the beginning to try again. 6. Interactive Regional Atlas: Travel seamlessly between Malabo, Antigua, and La Paz with visible national flags.",
+      "summary": "Voice recognition, branching cutscenes, Antigua horseback run, Malabo swamp crossing, La Paz busker rhythm jam, and multi-region atlas."
+    },
+    {
+      "title": "Movement & Scrolling Alignment",
+      "content": "Scrolling Axis: Multi-Directional (free-roaming 2D plaza and street exploration). Asset Orientation: Oblique 3/4 top-down perspective; character sprites face East (3 o'clock) by default and flip horizontally (scaleX = -1) when moving West, with smooth 4-directional walk animations. Movement Physics: Smooth 2D kinematic walking with light deceleration and solid tile collision boundaries. Camera Behavior: Smooth soft-deadzone camera interpolating behind the traveler within the regional map boundaries.",
+      "summary": "Oblique 3/4 top-down free-roam navigation with soft camera tracking."
+    },
+    {
+      "title": "Visual Hierarchy & Layering",
+      "content": "Layer Separation: Ground and architectural tiles feature soft earthy tones (cobblestones, clay tiles, ocean waves, volcanic earth). Walkable paths have clear visual contrast. Interactive characters and items feature crisp outlines and bright identifying icons above their heads (speech bubble markers). Dialogue cutscene overlays occupy the bottom third with high-contrast parchment windows and large legible typography.",
+      "summary": "Clear distinction between architectural backdrops, walkable paths, and interactive NPCs."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "1. The Traveler: An eager cultural learner outfitted with a satchel and journal. 2. Okomo (Malabo, Equatorial Guinea): An elder cacao agriculturalist and historian who shares stories of Bioko Island and Afro-Hispanic heritage. 3. Ximena (Antigua, Guatemala): A master weaver in a vibrant huipil explaining Mayan-Spanish weaving terminology and local coffee culture under the Arch of Santa Catalina. 4. Mateo (La Paz, Bolivia): A charismatic Andean charango luthier and market merchant explaining altiplano life, Aymara loanwords, and traditional music.",
+      "summary": "Diverse cultural mentors and friendly neighborhood locals across three regions."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "Provides 'Hear It First' audio pronunciation previews via Web Speech synthesis, toggleable Spanish-to-English vocabulary tooltips, generous phonetic fuzzy matching for voice recognition, and explicit clickable cutscene response options so players without microphone permissions can enjoy the complete game seamlessly.",
+      "summary": "Pronunciation hints, instant fallback buttons, and dialogue history."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Animated speech bubbles pop above characters when nearby, inviting interaction. State Change Juice: Real-time sound wave pulse visualization while speaking into the microphone. Impact Juice: Golden chime fanfare, confetti particle burst, and ink stamp impact animation when completing a cultural dialogue milestone.",
+      "summary": "Charming speech bubbles, musical accents, and celebratory stamp stamps."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for single-player exploration, language learners, cultural enthusiasts, and gamers who love cozy life-sim exploration. Progression can be shared via a printable/screenshot-friendly Cultural Passport.",
+      "summary": "Accessible language learners, travel enthusiasts, and retro sim fans."
+    },
+    {
+      "title": "Accessibility",
+      "content": "Full speech-or-click parity: voice recognition is optional and never blocks progression. High-contrast dialog boxes, adjustable text size, screen-reader friendly labels, and complete keyboard/touch navigation.",
+      "summary": "Full audio/visual toggles, subtitle sizing, and dual input modes."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Flow: Title Screen -> Passport Setup -> Region Hub (Malabo / Antigua / La Paz) -> Real-time Overworld Walk -> Interactive Dialogue Cutscene -> Journal Milestone -> Completion Ceremony. State persists locally in localStorage.",
+      "summary": "Robust state machine with regional switching and progress persistence."
+    },
+    {
+      "title": "Virtual Touch Controls Implementation",
+      "content": "Conditionally render an on-screen Virtual D-Pad on the bottom-left and an Action/Talk button on the bottom-right for mobile devices. Ensure onPointerLeave and onPointerCancel are wired alongside onPointerUp to prevent stuck inputs. Apply touch-none to virtual buttons and pointer-events-auto strictly to the buttons to keep canvas interactions responsive.",
+      "summary": "Conditional on-screen D-Pad and Talk/Mic buttons for mobile devices."
+    }
+  ]
+}
